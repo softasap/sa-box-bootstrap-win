@@ -1,0 +1,42 @@
+---
+# Windows-shaped verifier (see molecule/default/verify.yml). The docker
+# scenario platforms are Linux containers, kept only for boilerplate wiring +
+# the CI syntax gate; a functional docker verify of this Windows role is not
+# possible. No systemd-dependent assertions exist by design — Windows hosts
+# have none of them anyway.
+- name: Verify Windows bootstrap (docker scenario — structural only)
+  hosts: all
+  gather_facts: true
+
+  tasks:
+    - name: Verify | Assert the target is Windows
+      ansible.builtin.assert:
+        that:
+          - ansible_facts['os_family'] == 'Windows'
+        fail_msg: "not a Windows host: {{ ansible_facts['os_family'] | default('unknown') }} — this role cannot converge on Linux containers; see README 'Windows validation limits'"
+        success_msg: "Windows host confirmed ({{ ansible_facts['os_name'] | default('') }} {{ ansible_facts['os_version'] | default('') }})"
+
+    - name: Verify | Stat choco install dir
+      ansible.windows.win_stat:
+        path: "{{ choco_install_dir | default('c:\\choco') }}"
+      register: choco_dir
+      when: option_install_choco | default(false)
+
+    - name: Verify | Choco install dir exists
+      ansible.builtin.assert:
+        that:
+          - choco_dir.stat.exists
+        fail_msg: "{{ choco_install_dir | default('c:\\choco') }} is missing"
+        success_msg: "choco install dir present"
+      when: option_install_choco | default(false)
+
+    - name: Verify | Report choco version
+      ansible.windows.win_shell: choco --version
+      register: choco_version
+      changed_when: false
+      when: option_install_choco | default(false)
+
+    - name: Verify | Show choco version
+      ansible.builtin.debug:
+        msg: "choco {{ choco_version.stdout | default('n/a') | trim }}"
+      when: option_install_choco | default(false)

@@ -1,0 +1,5 @@
+---
+roles:
+  - name: softasap.sa-box-bootstrap-win
+    src: https://github.com/softasap/sa-box-bootstrap-win.git
+    version: master

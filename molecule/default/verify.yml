@@ -1,0 +1,89 @@
+---
+# Verifier for a real Windows target (see INSTALL.rst — this lab has none, so
+# this file is exercised only when Windows infra exists). Checks are gated on
+# the same option flags the role uses, so a minimal run verifies the minimum.
+- name: Verify Windows bootstrap
+  hosts: all
+  gather_facts: true
+
+  tasks:
+    - name: Verify | Assert the target is Windows
+      ansible.builtin.assert:
+        that:
+          - ansible_facts['os_family'] == 'Windows'
+        fail_msg: "not a Windows host: {{ ansible_facts['os_family'] | default('unknown') }}"
+        success_msg: "Windows host confirmed ({{ ansible_facts['os_name'] | default('') }} {{ ansible_facts['os_version'] | default('') }})"
+
+    - name: Verify | Report installed products versions
+      ansible.windows.win_shell: |
+        $tz = (Get-TimeZone).Id
+        $git = (git --version) -join ' '
+        "timezone=$tz; $git"
+      register: windows_versions
+      changed_when: false
+      failed_when: false
+
+    - name: Verify | Show installed versions
+      ansible.builtin.debug:
+        var: windows_versions.stdout_lines
+
+    - name: Verify | Assert timezone matches requested
+      ansible.windows.win_shell: (Get-TimeZone).Id
+      register: timezone_current
+      changed_when: false
+      when: timezone is defined
+
+    - name: Verify | Check timezone
+      ansible.builtin.assert:
+        that:
+          - timezone_current.stdout.strip() == timezone
+        fail_msg: "timezone is {{ timezone_current.stdout | default('n/a') }}, expected {{ timezone }}"
+        success_msg: "timezone set to {{ timezone }}"
+      when: timezone is defined
+
+    - name: Verify | Stat choco install dir
+      ansible.windows.win_stat:
+        path: "{{ choco_install_dir | default('c:\\choco') }}"
+      register: choco_dir
+      when: option_install_choco | default(false)
+
+    - name: Verify | Choco install dir exists
+      ansible.builtin.assert:
+        that:
+          - choco_dir.stat.exists
+        fail_msg: "{{ choco_install_dir | default('c:\\choco') }} is missing"
+        success_msg: "choco install dir present"
+      when: option_install_choco | default(false)
+
+    - name: Verify | Report choco version
+      ansible.windows.win_shell: choco --version
+      register: choco_version
+      changed_when: false
+      when: option_install_choco | default(false)
+
+    - name: Verify | Show choco version
+      ansible.builtin.debug:
+        msg: "choco {{ choco_version.stdout | default('n/a') | trim }}"
+      when: option_install_choco | default(false)
+
+    - name: Verify | Core choco packages installed
+      ansible.windows.win_shell: choco list --local-only --exact {{ item }}
+      register: choco_package_check
+      changed_when: false
+      failed_when: choco_package_check.stdout is not search(item)
+      loop: "{{ choco_core_packages }}"
+      when: option_install_choco | default(false)
+
+    - name: Verify | Stat roaming profile path
+      ansible.windows.win_stat:
+        path: "{{ powershell_roaming_profile_path }}"
+      register: roaming_profile_dir
+      when: option_install_roaming_profile | default(false)
+
+    - name: Verify | Roaming profile cloned
+      ansible.builtin.assert:
+        that:
+          - roaming_profile_dir.stat.exists
+        fail_msg: "roaming profile not present at {{ powershell_roaming_profile_path }}"
+        success_msg: "roaming profile present at {{ powershell_roaming_profile_path }}"
+      when: option_install_roaming_profile | default(false)

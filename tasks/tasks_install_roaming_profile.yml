@@ -1,23 +1,25 @@
 ---
+- name: Bootstrap | Ensure winfiles directory present
+  ansible.windows.win_dsc:
+    resource_name: File
+    Type: Directory
+    Ensure: Present
+    DestinationPath: "{{ powershell_roaming_profile_path }}"
 
-  - name: Ensure winfiles directory present
-    win_dsc:
-      resource_name: File
-      Type: Directory
-      Ensure: Present
-      DestinationPath: "{{powershell_roaming_profile_path}}"
+- name: Bootstrap | Clone roaming profile
+  ansible.windows.win_shell: "git clone {{ powershell_roaming_profile_repo }} {{ powershell_roaming_profile_path }}"
+  register: roaming_clone_result
+  changed_when: roaming_clone_result.stdout is search('Cloning into')
+  # Legacy guarded failure with failed_when on stdout + ignore_errors, but git
+  # emits "already exists and is not an empty directory" on stderr, so the old
+  # guard never fired for real clone errors. An existing checkout counts as
+  # success; anything else fails loudly (no ignore_errors needed).
+  failed_when: >
+    roaming_clone_result.rc != 0 and
+    not (roaming_clone_result.stderr is search('already exists and is not an empty directory'))
 
-  - name: Clone roaming profile
-    win_shell: "git clone {{powershell_roaming_profile_repo}} {{powershell_roaming_profile_path}}"
-    register: roaming_clone_result
-    changed_when: "roaming_clone_result.stdout|search('Cloning into')"
-    failed_when: "roaming_clone_result.stdout|search('already exists and is not an empty directory.')"
-    ignore_errors: true
-    args:
-      chdir: "C:\\Program Files\\Git\\bin\\"
-
-  - name: Initialize roaming profile
-    win_shell: Powershell.exe -File init.ps1
-    args:
-      chdir: "{{powershell_roaming_profile_path}}"
-    when: not roaming_clone_result | failed
+- name: Bootstrap | Initialize roaming profile
+  ansible.windows.win_shell: Powershell.exe -File init.ps1
+  args:
+    chdir: "{{ powershell_roaming_profile_path }}"
+  when: not roaming_clone_result is failed
